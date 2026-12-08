@@ -1,0 +1,29 @@
+{
+    "zero_shot": {
+        "total_requests": 6,
+        "successful_requests": 5,
+        "failed_requests": 1,
+        "success_rate": 83.33,
+        "avg_duration": 0.8,
+        "avg_summary_words": 21.6,
+        "avg_response_words": 12.8
+    },
+    "role_based": {
+        "total_requests": 6,
+        "successful_requests": 6,
+        "failed_requests": 0,
+        "success_rate": 100.0,
+        "avg_duration": 0.839,
+        "avg_summary_words": 16.83,
+        "avg_response_words": 17.67
+    },
+    "few_shot": {
+        "total_requests": 6,
+        "successful_requests": 5,
+        "failed_requests": 1,
+        "success_rate": 83.33,
+        "avg_duration": 4.111,
+        "avg_summary_words": 12.8,
+        "avg_response_words": 9.6
+    }
+}
