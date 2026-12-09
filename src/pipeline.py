@@ -1,48 +1,85 @@
 import asyncio
 
-from pydantic import ValidationError
-
 from src.llm_client import LLMClient
-from src.prompts import SYSTEM_PROMPT, build_prompt
-from src.schemas import TextAnalysis
+
+from src.prompts.classification import (
+    CLASSIFICATION_SYSTEM_PROMPT,
+    build_classification_prompt
+)
+from src.prompts.generation import build_generation_prompt
+from src.router import PromptRouter
+from src.schemas import (
+    ClassificationResult,
+    GenerationResult,
+    TextAnalysis,
+)
+from src.validators import validate_response
 
 
 class TextAnalysisPipeline:
-    def __init__(self, client: LLMClient):
+    def __init__(
+        self,
+        client: LLMClient,
+        request_delay: float = 5,
+    ):
         self.client = client
+        self.router = PromptRouter()
+        self.request_delay = request_delay
 
-    async def analyze(
+    async def classify(
         self,
         text: str,
-        template_name: str = "zero_shot",
-        max_attempts: int = 3,
-    ) -> TextAnalysis:
+    ) -> ClassificationResult:
         if not text.strip():
-            raise ValueError("Text cannot be empty")
+            raise ValueError("Исходный текст не должен быть пустым")
 
-        prompt = build_prompt(text, template_name)
+        response = await self.client.generate(
+            prompt=build_classification_prompt(text),
+            system_prompt=CLASSIFICATION_SYSTEM_PROMPT,
+            temperature=0.1,
+            max_tokens=1024,
+        )
 
-        for attempt in range(max_attempts):
-            response = await self.client.generate(
-                prompt=prompt,
-                system_prompt=SYSTEM_PROMPT,
-            )
+        return validate_response(
+            response,
+            ClassificationResult,
+        )
 
-            response = response.strip()
+    async def generate_answer(
+        self,
+        text: str,
+        classification: ClassificationResult,
+    ) -> GenerationResult:
+        system_prompt = self.router.route(classification.category)
 
-            # Обработка случая, когда модель возвращает Markdown.
-            if response.startswith("```"):
-                response = response.removeprefix("```json")
-                response = response.removeprefix("```")
-                response = response.removesuffix("```").strip()
+        user_prompt = build_generation_prompt(
+            text=text,
+            classification=classification,
+        )
 
-            try:
-                return TextAnalysis.model_validate_json(response)
+        response = await self.client.generate(
+            prompt=user_prompt,
+            system_prompt=system_prompt,
+            temperature=0.1,
+            max_tokens=1024,
+        )
 
-            except ValidationError as exc:
-                if attempt == max_attempts - 1:
-                    raise
+        return validate_response(
+            response,
+            GenerationResult,
+        )
 
-                prompt += f"\nПредыдущий ответ не прошёл валидацию: {exc}." "\nИсправь ошибки и верни корректный JSON."
+    async def analyze(self, text: str) -> TextAnalysis:
+        classification = await self.classify(text)
 
-                await asyncio.sleep(5)
+        await asyncio.sleep(self.request_delay)
+
+        generation = await self.generate_answer(
+            text,
+            classification,
+        )
+
+        return TextAnalysis(
+            **classification.model_dump(),
+            **generation.model_dump(),
+        )
