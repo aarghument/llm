@@ -1,8 +1,9 @@
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+MAX_MEANING_LENGTH = 400
 MAX_SUMMARY_LENGTH = 350
 MAX_KEY_POINT_LENGTH = 150
 MAX_RESPONSE_LENGTH = 300
@@ -40,15 +41,25 @@ class BaseSchema(BaseModel):
     )
 
 
+class ExtractionResult(BaseSchema):
+    meaning: str = Field(min_length=1, max_length=MAX_MEANING_LENGTH)
+
+
 class ClassificationResult(BaseSchema):
-    summary: str = Field(min_length=1, max_length=MAX_SUMMARY_LENGTH)
     category: Category
     sentiment: Sentiment
     intent: str = Field(min_length=1, max_length=MAX_RESPONSE_LENGTH)
 
+
+class StructuredResult(BaseSchema):
+    summary: str = Field(
+        min_length=1,
+        max_length=300,
+    )
+
     key_points: list[KeyPoint] = Field(
-        min_length=KEY_POINTS_COUNT,
-        max_length=KEY_POINTS_COUNT,
+        min_length=3,
+        max_length=3,
     )
 
 
@@ -59,5 +70,33 @@ class GenerationResult(BaseSchema):
     )
 
 
-class TextAnalysis(ClassificationResult, GenerationResult):
+class SelfCheckResult(BaseSchema):
+    is_valid: bool
+    issues: list[str] = Field(max_length=5)
+
+    @model_validator(mode="after")
+    def check_consistency(self):
+        if self.is_valid and self.issues:
+            raise ValueError(
+                "Valid result must not contain issues"
+            )
+
+        if not self.is_valid and not self.issues:
+            raise ValueError(
+                "Invalid result must contain issues"
+            )
+
+        return self
+
+class TextAnalysis(
+    ClassificationResult,
+    StructuredResult,
+    GenerationResult,
+):
     pass
+
+
+class PipelineResult(BaseSchema):
+    extraction: ExtractionResult
+    analysis: TextAnalysis
+    self_check: SelfCheckResult

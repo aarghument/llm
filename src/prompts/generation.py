@@ -1,7 +1,9 @@
 from string import Template
 
-from src.schemas import ClassificationResult
-
+from src.schemas import (
+    ClassificationResult,
+    StructuredResult,
+)
 
 BASE_GENERATION_PROMPT = """
 Ответь на языке пользователя.
@@ -69,8 +71,10 @@ $intent
 def build_generation_prompt(
     text: str,
     classification: ClassificationResult,
+    structured: StructuredResult,
 ) -> str:
     return GENERATION_USER_TEMPLATE.substitute(
         text=text.strip(),
         intent=classification.intent,
+        summary=structured.summary,
     )

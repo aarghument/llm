@@ -1,13 +1,10 @@
 from src.schemas import Category
 
-
 TEST_TEXTS = [
     # SUPPORT
     {
         "text": (
-            "Не могу войти в личный кабинет. "
-            "После ввода пароля появляется ошибка 403. "
-            "Как восстановить доступ?"
+            "Не могу войти в личный кабинет. " "После ввода пароля появляется ошибка 403. " "Как восстановить доступ?"
         ),
         "expected_category": Category.SUPPORT,
     },
@@ -27,7 +24,6 @@ TEST_TEXTS = [
         ),
         "expected_category": Category.SUPPORT,
     },
-
     # FEEDBACK
     {
         "text": (
@@ -53,7 +49,6 @@ TEST_TEXTS = [
         ),
         "expected_category": Category.FEEDBACK,
     },
-
     # COMPLAINT
     {
         "text": (
@@ -79,7 +74,6 @@ TEST_TEXTS = [
         ),
         "expected_category": Category.COMPLAINT,
     },
-
     # SALES
     {
         "text": (
@@ -105,12 +99,9 @@ TEST_TEXTS = [
         ),
         "expected_category": Category.SALES,
     },
-
     {
         "text": (
-            "Что такое REST API? "
-            "Чем он отличается от GraphQL? "
-            "В каких случаях лучше использовать каждый подход?"
+            "Что такое REST API? " "Чем он отличается от GraphQL? " "В каких случаях лучше использовать каждый подход?"
         ),
         "expected_category": Category.GENERAL_QUESTION,
     },
