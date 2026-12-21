@@ -77,16 +77,13 @@ class SelfCheckResult(BaseSchema):
     @model_validator(mode="after")
     def check_consistency(self):
         if self.is_valid and self.issues:
-            raise ValueError(
-                "Valid result must not contain issues"
-            )
+            raise ValueError("Valid result must not contain issues")
 
         if not self.is_valid and not self.issues:
-            raise ValueError(
-                "Invalid result must contain issues"
-            )
+            raise ValueError("Invalid result must contain issues")
 
         return self
+
 
 class TextAnalysis(
     ClassificationResult,
@@ -96,7 +93,34 @@ class TextAnalysis(
     pass
 
 
-class PipelineResult(BaseSchema):
-    extraction: ExtractionResult
-    analysis: TextAnalysis
-    self_check: SelfCheckResult
+class PipelineStatus(StrEnum):
+    SUCCESS = "success"
+    PARTIAL = "partial"
+    FAILED = "failed"
+    REVIEW_REQUIRED = "review_required"
+
+
+class PipelineError(BaseSchema):
+    step: str
+    error_type: str
+    message: str
+
+
+class ResilientPipelineResult(BaseSchema):
+    status: PipelineStatus = PipelineStatus.FAILED
+
+    extraction: ExtractionResult | None = None
+    classification: ClassificationResult | None = None
+    structured: StructuredResult | None = None
+    generation: GenerationResult | None = None
+    self_check: SelfCheckResult | None = None
+
+    analysis: TextAnalysis | None = None
+
+    errors: list[PipelineError] = Field(
+        default_factory=list,
+    )
+
+    completed_steps: list[str] = Field(
+        default_factory=list,
+    )

@@ -2,7 +2,6 @@ from string import Template
 
 from src.schemas import ExtractionResult, TextAnalysis
 
-
 SELF_CHECK_SYSTEM_PROMPT = """
 Ты эксперт по контролю качества ответов AI.
 

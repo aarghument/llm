@@ -1,52 +1,61 @@
 import asyncio
+import logging
+from time import perf_counter
 from typing import TypeVar
 
 from pydantic import BaseModel
 
+from src.exceptions import (
+    LLMAPIError,
+    LLMError,
+    LLMResponseError,
+)
 from src.llm_client import LLMClient
 from src.logger import get_logger
-from src.router import PromptRouter
-from src.validators import validate_response
-
-from src.schemas import (
-    ExtractionResult,
-    ClassificationResult,
-    StructuredResult,
-    GenerationResult,
-    SelfCheckResult,
-    TextAnalysis,
-    PipelineResult,
-)
-
-from src.prompts.extraction import (
-    EXTRACTION_SYSTEM_PROMPT,
-    build_extraction_prompt,
-)
-
 from src.prompts.classification import (
     CLASSIFICATION_SYSTEM_PROMPT,
     build_classification_prompt,
 )
-
-from src.prompts.structuring import (
-    STRUCTURING_SYSTEM_PROMPT,
-    build_structuring_prompt,
+from src.prompts.extraction import (
+    EXTRACTION_SYSTEM_PROMPT,
+    build_extraction_prompt,
 )
-
+from src.prompts.fallback import build_fallback_prompt
 from src.prompts.generation import build_generation_prompt
-
 from src.prompts.self_check import (
     SELF_CHECK_SYSTEM_PROMPT,
     build_self_check_prompt,
 )
+from src.prompts.structuring import (
+    STRUCTURING_SYSTEM_PROMPT,
+    build_structuring_prompt,
+)
+from src.retry import MAX_ATTEMPTS
+from src.router import PromptRouter
+from src.schemas import (
+    ClassificationResult,
+    ExtractionResult,
+    GenerationResult,
+    PipelineError,
+    PipelineStatus,
+    ResilientPipelineResult,
+    SelfCheckResult,
+    StructuredResult,
+    TextAnalysis,
+)
+from src.validators import validate_response
 
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
 logger = get_logger()
 
-class TextAnalysisPipeline:
 
+MAX_GENERATION_ATTEMPTS = 3
+
+
+class TextAnalysisPipeline:
     def __init__(
         self,
         client: LLMClient,
@@ -57,48 +66,71 @@ class TextAnalysisPipeline:
         self.request_delay = request_delay
 
     async def _execute_step(
-            self,
-            prompt: str,
-            system_prompt: str,
-            schema: type[T],
+        self,
+        prompt: str,
+        system_prompt: str,
+        schema: type[T],
     ) -> T:
         step_name = schema.__name__
+        started_at = perf_counter()
+        current_system_prompt = system_prompt
 
         logger.info("[%s] START", step_name)
-        logger.debug("[%s] Input:\n%s", step_name, prompt)
 
-        try:
-            response = await self.client.generate(
-                prompt=prompt,
-                system_prompt=system_prompt,
-                temperature=0.1,
-                max_tokens=1024,
-            )
+        for attempt in range(1, MAX_GENERATION_ATTEMPTS + 1):
+            try:
+                response = await self.client.generate(
+                    prompt=prompt,
+                    system_prompt=current_system_prompt,
+                    temperature=0.1,
+                    max_tokens=1024,
+                )
 
-            logger.debug(
-                "[%s] Raw response:\n%s",
+                result = validate_response(response, schema)
+
+            except LLMAPIError as exc:
+                logger.error("[%s] API FAILED: %s", step_name, exc)
+                raise
+
+            except LLMResponseError as exc:
+                logger.warning(
+                    "[%s] Attempt %d/%d failed: %s",
+                    step_name,
+                    attempt,
+                    MAX_GENERATION_ATTEMPTS,
+                    exc,
+                )
+
+                if attempt == MAX_GENERATION_ATTEMPTS:
+                    logger.error("[%s] Fallback exhausted", step_name)
+                    raise
+
+                current_system_prompt = build_fallback_prompt(
+                    system_prompt=system_prompt,
+                    error=exc,
+                )
+
+                logger.info("[%s] Activating fallback prompt", step_name)
+
+                await asyncio.sleep(self.request_delay)
+                continue
+
+            logger.info(
+                "[%s] COMPLETED in %.2f sec. Fallback used: %s",
                 step_name,
-                response,
+                perf_counter() - started_at,
+                attempt > 1,
             )
 
-            result = validate_response(response, schema)
-
-        except Exception as exc:
-            logger.error(
-                "[%s] FAILED: %s",
+            logger.info(
+                "[%s] Result:\n%s",
                 step_name,
-                exc,
+                result.model_dump_json(indent=2),
             )
-            raise
 
+            return result
 
-        logger.info(
-            "[%s] Result:\n%s",
-            step_name,
-            result.model_dump_json(indent=2),
-        )
-
-        return result
+        raise RuntimeError("Generation attempts exhausted")
 
     async def extract_meaning(
         self,
@@ -182,52 +214,111 @@ class TextAnalysisPipeline:
     async def analyze(
         self,
         text: str,
-    ) -> PipelineResult:
+    ) -> ResilientPipelineResult:
 
         if not text.strip():
             raise ValueError("Text must not be empty")
 
-        extraction = await self.extract_meaning(text)
+        result = ResilientPipelineResult()
 
-        await asyncio.sleep(self.request_delay)
+        step = "extract_meaning"
 
-        classification = await self.classify_request(
-            text,
-            extraction,
+        try:
+            result.extraction = await self.extract_meaning(text)
+            result.completed_steps.append(step)
+
+            await asyncio.sleep(self.request_delay)
+
+            step = "classify_request"
+
+            result.classification = await self.classify_request(
+                text,
+                result.extraction,
+            )
+
+            result.completed_steps.append(step)
+
+            await asyncio.sleep(self.request_delay)
+
+            step = "build_structured_fields"
+
+            result.structured = await self.build_structured_fields(
+                text,
+                result.extraction,
+                result.classification,
+            )
+
+            result.completed_steps.append(step)
+
+            await asyncio.sleep(self.request_delay)
+
+            step = "generate_final_answer"
+
+            result.generation = await self.generate_answer(
+                text,
+                result.classification,
+                result.structured,
+            )
+
+            result.completed_steps.append(step)
+
+            result.analysis = TextAnalysis(
+                **result.classification.model_dump(),
+                **result.structured.model_dump(),
+                **result.generation.model_dump(),
+            )
+
+            await asyncio.sleep(self.request_delay)
+
+            step = "self_check"
+
+            result.self_check = await self.self_check(
+                text,
+                result.extraction,
+                result.analysis,
+            )
+
+            result.completed_steps.append(step)
+
+            if result.self_check.is_valid:
+                result.status = PipelineStatus.SUCCESS
+            else:
+                result.status = PipelineStatus.REVIEW_REQUIRED
+
+                logger.warning(
+                    "[SELF-CHECK] Issues: %s",
+                    result.self_check.issues,
+                )
+
+        except LLMError as exc:
+            result.errors.append(
+                PipelineError(
+                    step=step,
+                    error_type=type(exc).__name__,
+                    message=str(exc),
+                )
+            )
+
+            result.status = PipelineStatus.PARTIAL if result.completed_steps else PipelineStatus.FAILED
+
+            logger.error(
+                "[PIPELINE] Step '%s' failed: %s",
+                step,
+                exc,
+            )
+
+            logger.warning(
+                "[PIPELINE] Activating fallback mode",
+            )
+
+        logger.info(
+            "[PIPELINE] Status: %s",
+            result.status.value,
         )
 
-        await asyncio.sleep(self.request_delay)
-
-        structured = await self.build_structured_fields(
-            text,
-            extraction,
-            classification,
+        logger.info(
+            "[PIPELINE] Completed steps: %s/5",
+            len(result.completed_steps),
         )
 
-        await asyncio.sleep(self.request_delay)
-
-        generation = await self.generate_answer(
-            text,
-            classification,
-            structured,
-        )
-
-        analysis = TextAnalysis(
-            **classification.model_dump(),
-            **structured.model_dump(),
-            **generation.model_dump(),
-        )
-
-        await asyncio.sleep(self.request_delay)
-
-        check = await self.self_check(
-            text,
-            extraction,
-            analysis,
-        )
-
-        return PipelineResult(
-            extraction=extraction,
-            analysis=analysis,
-            self_check=check,
-        )
+        return result

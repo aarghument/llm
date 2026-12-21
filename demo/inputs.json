@@ -1,0 +1,62 @@
+[
+    {
+        "id": 1,
+        "name": "Authorization error",
+        "text": "После обновления приложения не могу войти в личный кабинет. Появляется ошибка 403.",
+        "expected_category": "support"
+    },
+    {
+        "id": 2,
+        "name": "API rate limit",
+        "text": "При обращении к API постоянно получаю HTTP 429. Как исправить эту проблему?",
+        "expected_category": "support"
+    },
+    {
+        "id": 3,
+        "name": "Feature request",
+        "text": "Было бы здорово добавить возможность экспортировать отчёты в Excel.",
+        "expected_category": "feedback"
+    },
+    {
+        "id": 4,
+        "name": "Positive feedback",
+        "text": "Спасибо за последнее обновление! Интерфейс стал намного удобнее.",
+        "expected_category": "feedback"
+    },
+    {
+        "id": 5,
+        "name": "Double payment",
+        "text": "С моей карты дважды списали деньги за подписку. Требую вернуть средства.",
+        "expected_category": "complaint"
+    },
+    {
+        "id": 6,
+        "name": "Service unavailable",
+        "text": "Уже неделю не работает оплаченная подписка. Поддержка игнорирует мои обращения. Я крайне недовольна сервисом.",
+        "expected_category": "complaint"
+    },
+    {
+        "id": 7,
+        "name": "Corporate subscription",
+        "text": "Мы хотим приобрести корпоративную подписку для команды из 50 сотрудников. Какие тарифы доступны?",
+        "expected_category": "sales"
+    },
+    {
+        "id": 8,
+        "name": "Pricing question",
+        "text": "Интересует годовая подписка. Чем отличаются базовый и премиальный тарифы?",
+        "expected_category": "sales"
+    },
+    {
+        "id": 9,
+        "name": "API comparison",
+        "text": "Объясните, чем REST API отличается от GraphQL.",
+        "expected_category": "general_question"
+    },
+    {
+        "id": 10,
+        "name": "Async programming",
+        "text": "Что такое асинхронное программирование и когда его стоит использовать?",
+        "expected_category": "general_question"
+    }
+]
