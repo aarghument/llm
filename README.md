@@ -118,6 +118,16 @@ Linux / macOS:
 cp .env.example .env
 ```
 
+
+Для работы с библиотекой вам понадобится ключ авторизации API.
+
+Чтобы получить ключ авторизации:
+
+- Создайте проект GigaChat API в личном кабинете Studio.
+- В интерфейсе проекта, в левой панели выберите раздел Настройки API.
+- Нажмите кнопку Получить ключ.
+Этот ключ надо будет указать в `GIGACHAT_CREDENTIALS`.
+
 Укажите credentials:
 
 ```dotenv
@@ -125,10 +135,6 @@ GIGACHAT_CREDENTIALS=your_authorization_key
 GIGACHAT_SCOPE=GIGACHAT_API_PERS
 GIGACHAT_MODEL=GigaChat
 ```
-
-При ошибках проверки SSL необходимо установить доверенный сертификат или указать путь к CA bundle.
-
-Не храните реальные credentials в Git-репозитории.
 
 ## Использование
 
