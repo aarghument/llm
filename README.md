@@ -137,7 +137,7 @@ GIGACHAT_MODEL=GigaChat
 Запуск обработки демонстрационных сценариев:
 
 ```bash
-python main.py
+python -m demo.main
 ```
 
 Входные данные находятся в `demo/inputs.json`.
