@@ -56,25 +56,32 @@ GENERAL_QUESTION_PROMPT = """
 
 
 GENERATION_USER_TEMPLATE = Template("""
-Обращение:
-<text>
+Исходный текст:
 $text
-</text>
 
-Цель пользователя:
-<intent>
+Намерение пользователя:
 $intent
-</intent>
+
+Краткое содержание:
+$summary
+
+Ключевые моменты:
+$key_points
+
+На основе всей информации сформируй итоговый ответ.
 """)
 
 
 def build_generation_prompt(
     text: str,
-    classification: ClassificationResult,
+    intent: str,
     structured: StructuredResult,
 ) -> str:
     return GENERATION_USER_TEMPLATE.substitute(
-        text=text.strip(),
-        intent=classification.intent,
+        text=text,
+        intent=intent,
         summary=structured.summary,
+        key_points="\n".join(
+            f"- {point}" for point in structured.key_points
+        ),
     )
